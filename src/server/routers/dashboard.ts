@@ -4,11 +4,10 @@ import { supabaseAdmin } from "@/lib/supabase-admin";
 import { diaSemana, diasDeGrupo } from "@/lib/horario";
 import { hoyColombia } from "@/lib/padres";
 import { alumnoAlDia, mesesDesde, MES_INICIO_APP } from "@/lib/pagos";
+import { enLotes, todasLasFilas } from "../paginar";
 import { adminProcedure, router } from "../trpc";
 import type { AlumnoRow, GrupoRow, PagoRow, SesionRow } from "@/types/supabase";
 
-const TAM_PAGINA = 1000;
-const TAM_LOTE_IDS = 100;
 const TAM_LOTE_RPC = 20;
 const MAX_EN_RIESGO = 10;
 const FALTAS_RIESGO = 3;
@@ -26,20 +25,6 @@ type CobroInicio = {
   created_at: string;
   pago: { alumno: { nombre: string } | null } | null;
 };
-
-// Supabase devuelve como máximo 1000 filas por consulta: se recorre por páginas.
-async function todasLasFilas<T>(
-  pagina: (desde: number, hasta: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>
-): Promise<T[]> {
-  const filas: T[] = [];
-  for (let desde = 0; ; desde += TAM_PAGINA) {
-    const { data, error } = await pagina(desde, desde + TAM_PAGINA - 1);
-    if (error) throw new Error(error.message);
-    const lote = (data ?? []) as T[];
-    filas.push(...lote);
-    if (lote.length < TAM_PAGINA) return filas;
-  }
-}
 
 // `mes` (YYYY-MM) desplazado `n` meses.
 function sumarMeses(mes: string, n: number): string {
@@ -60,9 +45,7 @@ async function asistenciaDelMes(escuelaId: string, mes: string) {
   );
 
   const asistencias: AsistenciaInicio[] = [];
-  // Los ids van en la URL: se consultan por lotes.
-  for (let i = 0; i < sesiones.length; i += TAM_LOTE_IDS) {
-    const ids = sesiones.slice(i, i + TAM_LOTE_IDS).map((s) => s.id);
+  for (const ids of enLotes(sesiones.map((s) => s.id))) {
     asistencias.push(
       ...(await todasLasFilas<AsistenciaInicio>((desde, hasta) =>
         supabase

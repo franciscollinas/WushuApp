@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { supabase } from "@/lib/supabase";
 import { getEscuelaId } from "@/lib/tenant";
+import { enLotes, todasLasFilas } from "../paginar";
 import { staffProcedure, router } from "../trpc";
 import type { AlumnoConFaltas, AlumnoRow, SesionConAsistencia, SesionRow } from "@/types/supabase";
 
@@ -110,25 +111,30 @@ export const asistenciaRouter = router({
       const inicio = `${input.mes}-01`;
       const fin = `${input.mes}-${String(ultimoDia).padStart(2, "0")}`;
 
-      const { data: sesiones, error: sErr } = await supabase
-        .from("sesion")
-        .select("id")
-        .eq("escuela_id", escuelaId)
-        .gte("fecha", inicio)
-        .lte("fecha", fin);
-      if (sErr) throw new Error(sErr.message);
-
-      const sesionIds = ((sesiones ?? []) as { id: string }[]).map((s) => s.id);
-
-      let asistencias: { alumno_id: string; presente: boolean }[] = [];
-      if (sesionIds.length) {
-        const { data, error: aErr } = await supabase
-          .from("asistencia")
-          .select("alumno_id, presente")
+      const sesiones = await todasLasFilas<{ id: string }>((desde, hasta) =>
+        supabase
+          .from("sesion")
+          .select("id")
           .eq("escuela_id", escuelaId)
-          .in("sesion_id", sesionIds);
-        if (aErr) throw new Error(aErr.message);
-        asistencias = (data ?? []) as { alumno_id: string; presente: boolean }[];
+          .gte("fecha", inicio)
+          .lte("fecha", fin)
+          .order("id")
+          .range(desde, hasta)
+      );
+
+      const asistencias: { alumno_id: string; presente: boolean }[] = [];
+      for (const lote of enLotes(sesiones.map((s) => s.id))) {
+        asistencias.push(
+          ...(await todasLasFilas<{ alumno_id: string; presente: boolean }>((desde, hasta) =>
+            supabase
+              .from("asistencia")
+              .select("alumno_id, presente")
+              .eq("escuela_id", escuelaId)
+              .in("sesion_id", lote)
+              .order("id")
+              .range(desde, hasta)
+          ))
+        );
       }
 
       const faltasPorAlumno = new Map<string, number>();
@@ -143,15 +149,19 @@ export const asistenciaRouter = router({
         .map(([alumno_id, faltas]) => ({ alumno_id, faltas }));
 
       const ids = conFaltas.map((c) => c.alumno_id);
-      let alumnos: Pick<AlumnoRow, "id" | "nombre" | "grupo_id">[] = [];
-      if (ids.length) {
-        const { data, error: alErr } = await supabase
-          .from("alumno")
-          .select("id, nombre, grupo_id")
-          .eq("escuela_id", escuelaId)
-          .in("id", ids);
-        if (alErr) throw new Error(alErr.message);
-        alumnos = (data ?? []) as Pick<AlumnoRow, "id" | "nombre" | "grupo_id">[];
+      const alumnos: Pick<AlumnoRow, "id" | "nombre" | "grupo_id">[] = [];
+      for (const lote of enLotes(ids)) {
+        alumnos.push(
+          ...(await todasLasFilas<Pick<AlumnoRow, "id" | "nombre" | "grupo_id">>((desde, hasta) =>
+            supabase
+              .from("alumno")
+              .select("id, nombre, grupo_id")
+              .eq("escuela_id", escuelaId)
+              .in("id", lote)
+              .order("id")
+              .range(desde, hasta)
+          ))
+        );
       }
 
       return conFaltas.map((c) => ({

@@ -13,6 +13,7 @@ import Badge from "@/components/ui/Badge";
 import { etiquetaCinta, temaCinta } from "@/lib/cinta";
 import KPI from "@/components/ui/KPI";
 import FotoAlumno from "@/components/FotoAlumno";
+import PanelAscenso from "@/components/PanelAscenso";
 
 export default function AlumnoFicha() {
   const { id } = useParams<{ id: string }>();
@@ -238,6 +239,8 @@ export default function AlumnoFicha() {
           detalle={reporte.pagoMes ? `$${Number(reporte.pagoMes.monto).toLocaleString("es-CO")}` : undefined}
         />
       </div>
+
+      <PanelAscenso alumnoId={alumno.id} nombre={alumno.nombre} />
 
       <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <section className="overflow-hidden rounded-xl border border-tinta/10 bg-papel-claro">

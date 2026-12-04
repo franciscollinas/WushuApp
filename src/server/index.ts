@@ -15,6 +15,7 @@ import { deudaRouter } from "./routers/deuda";
 import { portalRouter } from "./routers/portal";
 import { fotoRouter } from "./routers/foto";
 import { xpRouter } from "./routers/xp";
+import { ascensoRouter } from "./routers/ascenso";
 
 export const appRouter = router({
   alumno: alumnoRouter,
@@ -33,6 +34,7 @@ export const appRouter = router({
   portal: portalRouter,
   foto: fotoRouter,
   xp: xpRouter,
+  ascenso: ascensoRouter,
 });
 
 export type AppRouter = typeof appRouter;

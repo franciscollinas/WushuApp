@@ -15,6 +15,7 @@ import {
   LogOut,
   CircleDollarSign,
   Trophy,
+  Medal,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -44,6 +45,7 @@ const GRUPOS_ADMIN = [
     titulo: "Progreso",
     items: [
       { href: "/evaluaciones", label: "Evaluaciones", icon: Award },
+      { href: "/ascensos", label: "Ascensos", icon: Medal },
       { href: "/puntos", label: "Puntos XP", icon: Trophy },
       { href: "/biblioteca", label: "Biblioteca", icon: BookOpen },
     ],

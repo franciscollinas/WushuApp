@@ -5,6 +5,7 @@ import { MessageCircle } from "lucide-react";
 import type { inferRouterOutputs } from "@trpc/server";
 import { trpc } from "@/lib/trpc";
 import { horaCorta } from "@/lib/horario";
+import { ETIQUETA_CINTA } from "@/lib/ascenso";
 import { enlaceWhatsApp, textoFaltas, textoRecordatorio, textoSaldoAcumulado } from "@/lib/whatsapp-enlaces";
 import type { AppRouter } from "@/server/index";
 
@@ -43,6 +44,42 @@ function Bloque({
       {detalle && <p className="text-sm text-suave">{detalle}</p>}
       <div className="mt-3">{children}</div>
     </section>
+  );
+}
+
+function ListosExamen() {
+  const listos = trpc.ascenso.listos.useQuery(undefined, { retry: false });
+  const data = listos.data;
+  if (listos.isError) return <Vacio>No disponible.</Vacio>;
+  if (!data) return <Vacio>—</Vacio>;
+  return (
+    <>
+      {!data.listos.length ? (
+        <Vacio>Nadie listo por ahora.</Vacio>
+      ) : (
+        <ul>
+          {data.listos.map((a) => (
+            <li key={a.alumnoId} className="flex flex-wrap items-center justify-between gap-2 border-t border-linea py-2.5">
+              <Link href={`/alumnos/${a.alumnoId}`} className="font-semibold underline-offset-2 hover:underline">
+                {a.nombre}
+              </Link>
+              <p className="text-sm text-suave">
+                {ETIQUETA_CINTA[a.cinta]} a {ETIQUETA_CINTA[a.siguiente]}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="border-t border-linea pt-3 text-sm">
+        {data.sinFecha > 0 && <p>{data.sinFecha} sin fecha de cinta registrada.</p>}
+        {data.cintasSinElementos.length > 0 && (
+          <p>Cintas sin elementos: {data.cintasSinElementos.map((c) => ETIQUETA_CINTA[c]).join(", ")}.</p>
+        )}
+        <Link href="/ascensos" className="font-semibold text-mantis underline">
+          Ir a Ascensos
+        </Link>
+      </div>
+    </>
   );
 }
 
@@ -240,6 +277,9 @@ export default function InicioPage() {
           <Bloque titulo="Clases de hoy">{data ? <ClasesHoy clases={data.clasesHoy} /> : sinDatos}</Bloque>
           <Bloque titulo="Ingresos de los últimos 6 meses" detalle="Pesos colombianos">
             {data ? <Ingresos meses={data.ingresos6m} mesActual={data.hoy.slice(0, 7)} /> : sinDatos}
+          </Bloque>
+          <Bloque titulo="Listos para examen">
+            <ListosExamen />
           </Bloque>
         </div>
 
