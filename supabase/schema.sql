@@ -753,8 +753,8 @@ where p.estado = 'pagado'
 -- ── ¿El alumno está al día? v2 ───────────────────────────────────────────────
 -- 1) acceso_manual 'activo' / 'suspendido' manda sobre todo lo demás.
 -- 2) becado: nunca debe nada.
--- 3) El día límite sale del grupo (5 si no tiene). Desde ese día se exige el mes en
---    curso; antes, el mes anterior.
+-- 3) El día límite sale del grupo (5 si no tiene). Después de ese día se exige el mes en
+--    curso; hasta ese día, el anterior (el día límite todavía es de gracia).
 -- 4) mensual: el pago del mes debe estar 'pagado'. semanal: debe llevar abonado al
 --    menos un cuarto del mes por cada semana transcurrida (mes anterior: completo).
 create or replace function public.alumno_al_dia(p_alumno uuid)
@@ -788,7 +788,7 @@ begin
   select g.dia_limite_pago into v_limite from public.grupo g where g.id = a.grupo_id;
   v_limite := coalesce(v_limite, 5);
 
-  if v_dia >= v_limite then
+  if v_dia > v_limite then
     v_mes_ref := to_char(v_hoy, 'YYYY-MM');
   else
     v_mes_ref := to_char(v_hoy - interval '1 month', 'YYYY-MM');
