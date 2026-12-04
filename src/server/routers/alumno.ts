@@ -4,6 +4,7 @@ import { supabase } from "@/lib/supabase";
 import { getEscuelaId } from "@/lib/tenant";
 import { supabaseAdmin } from "@/lib/supabase-admin";
 import { emailDeUsuario, generarClave, hoyColombia } from "@/lib/padres";
+import { cambiaCinta, guardarFechaCinta } from "../fecha-cinta";
 import { staffProcedure, adminProcedure, router } from "../trpc";
 import type { AlumnoRow } from "@/types/supabase";
 
@@ -65,6 +66,7 @@ export const alumnoRouter = router({
     .mutation(async ({ input }): Promise<AlumnoRow> => {
       const escuelaId = await getEscuelaId();
       const { id, ...rest } = input;
+      const cambia = await cambiaCinta(supabase, escuelaId, id, rest.nivel_cinta);
       const { data, error } = await supabase
         .from("alumno")
         .update(rest)
@@ -73,6 +75,8 @@ export const alumnoRouter = router({
         .select()
         .single();
       if (error) throw new Error(error.message);
+      // Sin fecha, el portal avisa que falta registrarla.
+      if (cambia) await guardarFechaCinta(supabase, escuelaId, id, null);
       return data as AlumnoRow;
     }),
 
@@ -239,6 +243,7 @@ export const alumnoRouter = router({
         if (errAbono) await deshacer("No se pudo registrar el pago. Intenta de nuevo.");
       }
 
+      const cambia = await cambiaCinta(admin, escuelaId, alumno.id, input.nivel_cinta);
       const { error: errAlumno } = await admin
         .from("alumno")
         .update({
@@ -251,6 +256,7 @@ export const alumnoRouter = router({
         .eq("escuela_id", escuelaId)
         .eq("id", alumno.id);
       if (errAlumno) await deshacer("No se pudo activar al alumno. Intenta de nuevo.");
+      if (cambia) await guardarFechaCinta(admin, escuelaId, alumno.id, null);
 
       return { username, password, codigo: alumno.codigo_inscripcion as string | null };
     }),

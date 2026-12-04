@@ -69,3 +69,28 @@ export function mismaCinta(a: string | null | undefined, b: string | null | unde
   if (!a || !b) return false;
   return normalizar(a).trim() === normalizar(b).trim();
 }
+
+export type CintaCanonica = "blanca" | "amarilla" | "azul" | "verde" | "roja" | "violeta" | "negra";
+
+const CLAVES_CANONICAS: { clave: RegExp; cinta: CintaCanonica }[] = [
+  { clave: /blanc/, cinta: "blanca" },
+  { clave: /amarill/, cinta: "amarilla" },
+  { clave: /azul/, cinta: "azul" },
+  { clave: /verd/, cinta: "verde" },
+  { clave: /roj/, cinta: "roja" },
+  { clave: /violet|morad|moro|purpur/, cinta: "violeta" },
+  { clave: /negr/, cinta: "negra" },
+];
+
+// Cinta oficial a partir del texto libre. Si menciona varias, gana la primera
+// que aparece. null = sin cinta o no reconocida.
+export function cintaCanonica(nivel: string | null | undefined): CintaCanonica | null {
+  if (!nivel || sinCinta(nivel)) return null;
+  const n = normalizar(nivel);
+  let mejor: { posicion: number; cinta: CintaCanonica } | null = null;
+  for (const { clave, cinta } of CLAVES_CANONICAS) {
+    const posicion = n.search(clave);
+    if (posicion >= 0 && (!mejor || posicion < mejor.posicion)) mejor = { posicion, cinta };
+  }
+  return mejor?.cinta ?? null;
+}

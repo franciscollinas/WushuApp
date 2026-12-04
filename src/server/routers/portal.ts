@@ -4,6 +4,8 @@ import { hoyColombia } from "@/lib/padres";
 import { alumnoAlDia, mesesDe, mesesDesde, MES_INICIO_APP } from "@/lib/pagos";
 import { mismaCinta } from "@/lib/cinta";
 import { insignias } from "@/lib/xp";
+import type { Ascenso } from "@/lib/ascenso";
+import { cargarAscensos } from "../ascenso-data";
 import { cargarRanking, type FilaRanking } from "../xp-data";
 import { protectedProcedure, router } from "../trpc";
 
@@ -124,6 +126,7 @@ export const portalRouter = router({
           eventos: [],
           ejercicios: [],
           xp: null,
+          ascenso: null,
           recordatorio: null,
         });
         continue;
@@ -186,6 +189,20 @@ export const portalRouter = router({
         pagoMes?.estado !== "pagado" &&
         montoMes > 0;
 
+      // Camino de ascenso: si falla (p. ej. sin migrar) el portal igual debe cargar.
+      let ascenso: Ascenso | null = null;
+      try {
+        const mapa = await cargarAscensos(
+          admin,
+          escuelaId,
+          [{ id: al.id as string, nivel_cinta: al.nivel_cinta as string }],
+          hoy
+        );
+        ascenso = mapa.get(al.id as string) ?? null;
+      } catch (e) {
+        console.error("portal: no se pudo cargar el camino de ascenso", e);
+      }
+
       // Puntos XP: resumen propio + ranking (nombres cortos, sin datos personales).
       // Si los puntos fallan (p. ej. tabla sin migrar) el portal igual debe cargar.
       let xp = null;
@@ -200,6 +217,20 @@ export const portalRouter = router({
             .eq("alumno_id", al.id)
             .order("created_at", { ascending: false })
             .limit(5);
+          // Estrellas: cada reconocimiento del club con puntos positivos.
+          const {
+            data: estrellas,
+            count: totalEstrellas,
+            error: errEstrellas,
+          } = await admin
+            .from("xp_movimiento")
+            .select("motivo, fecha", { count: "exact" })
+            .eq("escuela_id", escuelaId)
+            .eq("alumno_id", al.id)
+            .gt("puntos", 0)
+            .order("created_at", { ascending: false })
+            .limit(4);
+          if (errEstrellas) throw new Error(errEstrellas.message);
           const top = ranking.slice(0, 5);
           const lista = top.some((r) => r.alumno_id === mio.alumno_id) ? top : [...top, mio];
           xp = {
@@ -213,6 +244,10 @@ export const portalRouter = router({
             posicion: mio.posicion,
             totalAlumnos: ranking.length,
             insignias: insignias(mio),
+            estrellas: {
+              total: totalEstrellas ?? 0,
+              motivos: (estrellas ?? []) as { motivo: string; fecha: string }[],
+            },
             movimientos: (movs ?? []) as { id: string; puntos: number; motivo: string; fecha: string }[],
             ranking: lista.map((r) => ({
               posicion: r.posicion,
@@ -244,6 +279,7 @@ export const portalRouter = router({
         eventos,
         ejercicios: susEjercicios,
         xp,
+        ascenso,
         recordatorio: debeMesActual
           ? {
               mes: mesActual,

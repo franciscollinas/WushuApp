@@ -13,6 +13,7 @@ export interface XpFicha {
   totalAlumnos: number;
   insignias: Insignia[];
   movimientos: { id: string; puntos: number; motivo: string; fecha: string }[];
+  estrellas: { total: number; motivos: { motivo: string; fecha: string }[] };
   ranking: { posicion: number; nombre: string; total: number; rachaActual: number; esYo: boolean }[];
 }
 
@@ -22,18 +23,18 @@ export default function XpCard({ xp, nombre }: { xp: XpFicha; nombre: string }) 
   const ganadas = xp.insignias.filter((i) => i.ganada).length;
 
   return (
-    <section className="overflow-hidden rounded-2xl border border-tinta/10 bg-papel-claro shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-tinta/10 bg-tinta px-5 py-4 text-papel">
+    <section className="min-w-0 overflow-hidden bg-papel-claro">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-mantis px-5 py-4 text-white">
         <div className="flex items-center gap-3">
-          <Zap className="h-6 w-6 text-dorado" />
+          <Zap className="h-6 w-6 text-amarillo" aria-hidden="true" />
           <div>
-            <h3 className="text-lg font-extrabold leading-tight">Puntos XP de {nombre.split(" ")[0]}</h3>
-            <p className="text-xs text-papel/60">Se ganan asistiendo a clase y manteniendo la racha</p>
+            <h2 className="cifra text-2xl">Puntos XP de {nombre.split(" ")[0]}</h2>
+            <p className="text-xs text-white">Reconocen el esfuerzo; no son requisito para ascender.</p>
           </div>
         </div>
         <div className="text-right">
-          <p className="font-mono text-3xl font-black text-dorado">{xp.total}</p>
-          <p className="text-xs text-papel/60">XP totales</p>
+          <p className="cifra text-5xl">{xp.total}</p>
+          <p className="text-xs text-white">XP totales</p>
         </div>
       </div>
 

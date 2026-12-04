@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { supabase } from "@/lib/supabase";
 import { getEscuelaId } from "@/lib/tenant";
+import { hoyColombia } from "@/lib/padres";
 import { staffProcedure, adminProcedure, router } from "../trpc";
 import type { EventoRow } from "@/types/supabase";
 
@@ -26,7 +27,7 @@ export const eventoRouter = router({
 
   proximos: staffProcedure.query(async (): Promise<EventoRow[]> => {
     const escuelaId = await getEscuelaId();
-    const hoy = new Date().toISOString().slice(0, 10);
+    const hoy = hoyColombia();
     const { data, error } = await supabase
       .from("evento")
       .select("*")

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { supabase } from "@/lib/supabase";
 import { getEscuelaId } from "@/lib/tenant";
+import { cambiaCinta, guardarFechaCinta } from "../fecha-cinta";
 import { staffProcedure, adminProcedure, router } from "../trpc";
 import type { EvaluacionConAlumno, EvaluacionRow } from "@/types/supabase";
 
@@ -24,14 +25,18 @@ const evaluacionInput = z.object({
 async function aplicarNuevaCinta(
   escuelaId: string,
   alumno_id: string,
-  nueva_cinta: string | null | undefined
+  nueva_cinta: string | null | undefined,
+  fecha: string
 ) {
   if (nueva_cinta) {
+    const cambia = await cambiaCinta(supabase, escuelaId, alumno_id, nueva_cinta);
     await supabase
       .from("alumno")
       .update({ nivel_cinta: nueva_cinta })
       .eq("escuela_id", escuelaId)
       .eq("id", alumno_id);
+    // Editar una evaluación antigua de la misma cinta no pisa la fecha.
+    if (cambia) await guardarFechaCinta(supabase, escuelaId, alumno_id, fecha);
   }
 }
 
@@ -71,7 +76,7 @@ export const evaluacionRouter = router({
     if (error) throw new Error(error.message);
 
     if (input.resultado === "apto" && input.nueva_cinta) {
-      await aplicarNuevaCinta(escuelaId, input.alumno_id, input.nueva_cinta);
+      await aplicarNuevaCinta(escuelaId, input.alumno_id, input.nueva_cinta, input.fecha);
     }
 
     return data as EvaluacionRow;
@@ -92,7 +97,7 @@ export const evaluacionRouter = router({
       if (error) throw new Error(error.message);
 
       if (input.resultado === "apto" && input.nueva_cinta) {
-        await aplicarNuevaCinta(escuelaId, input.alumno_id, input.nueva_cinta);
+        await aplicarNuevaCinta(escuelaId, input.alumno_id, input.nueva_cinta, input.fecha);
       }
 
       return data as EvaluacionRow;

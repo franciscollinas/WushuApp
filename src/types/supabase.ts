@@ -49,6 +49,8 @@ export interface AlumnoRow {
   peso_kg: number | null;
   notas: string | null;
   foto_url: string | null;
+  // Migración 012: se consulta aparte, no viene en las consultas habituales.
+  fecha_cinta?: string | null;
   created_at: string;
 }
 
@@ -230,4 +232,23 @@ export interface DeudaAlumnoConDetalle extends DeudaAlumnoRow {
   alumno: AlumnoRow;
   deuda?: DeudaRow;
   pagos?: DeudaAlumnoPagoRow[];
+}
+
+export interface CintaElementoRow {
+  id: string;
+  escuela_id: string;
+  cinta: string;
+  nombre: string;
+  orden: number;
+  created_at: string;
+}
+
+export interface AlumnoElementoRow {
+  id: string;
+  escuela_id: string;
+  alumno_id: string;
+  elemento_id: string;
+  marcado_por: string | null;
+  fecha: string;
+  created_at: string;
 }
