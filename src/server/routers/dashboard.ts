@@ -1,7 +1,97 @@
 import { z } from "zod";
 import { supabase } from "@/lib/supabase";
+import { supabaseAdmin } from "@/lib/supabase-admin";
+import { diaSemana, diasDeGrupo } from "@/lib/horario";
+import { hoyColombia } from "@/lib/padres";
+import { alumnoAlDia, mesesDesde, MES_INICIO_APP } from "@/lib/pagos";
 import { adminProcedure, router } from "../trpc";
-import type { AlumnoRow, PagoRow, SesionRow } from "@/types/supabase";
+import type { AlumnoRow, GrupoRow, PagoRow, SesionRow } from "@/types/supabase";
+
+const TAM_PAGINA = 1000;
+const TAM_LOTE_IDS = 100;
+const TAM_LOTE_RPC = 20;
+const MAX_EN_RIESGO = 10;
+const FALTAS_RIESGO = 3;
+const MS_DIA = 86_400_000;
+
+type AlumnoInicio = Pick<AlumnoRow, "id" | "nombre" | "grupo_id" | "padre_telefono" | "acceso_manual">;
+type SesionInicio = Pick<SesionRow, "id" | "grupo_id" | "fecha">;
+type AsistenciaInicio = { sesion_id: string; alumno_id: string; presente: boolean };
+type AbonoInicio = { monto: number; fecha_pago: string };
+type PendienteInicio = Pick<PagoRow, "alumno_id" | "mes" | "monto" | "monto_pagado" | "fecha_vencimiento">;
+type CobroInicio = {
+  id: string;
+  monto: number;
+  fecha_pago: string;
+  created_at: string;
+  pago: { alumno: { nombre: string } | null } | null;
+};
+
+// Supabase devuelve como máximo 1000 filas por consulta: se recorre por páginas.
+async function todasLasFilas<T>(
+  pagina: (desde: number, hasta: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+): Promise<T[]> {
+  const filas: T[] = [];
+  for (let desde = 0; ; desde += TAM_PAGINA) {
+    const { data, error } = await pagina(desde, desde + TAM_PAGINA - 1);
+    if (error) throw new Error(error.message);
+    const lote = (data ?? []) as T[];
+    filas.push(...lote);
+    if (lote.length < TAM_PAGINA) return filas;
+  }
+}
+
+// `mes` (YYYY-MM) desplazado `n` meses.
+function sumarMeses(mes: string, n: number): string {
+  const [y, m] = mes.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+}
+
+async function asistenciaDelMes(escuelaId: string, mes: string) {
+  const sesiones = await todasLasFilas<SesionInicio>((desde, hasta) =>
+    supabase
+      .from("sesion")
+      .select("id, grupo_id, fecha")
+      .eq("escuela_id", escuelaId)
+      .gte("fecha", `${mes}-01`)
+      .lt("fecha", `${sumarMeses(mes, 1)}-01`)
+      .order("id")
+      .range(desde, hasta)
+  );
+
+  const asistencias: AsistenciaInicio[] = [];
+  // Los ids van en la URL: se consultan por lotes.
+  for (let i = 0; i < sesiones.length; i += TAM_LOTE_IDS) {
+    const ids = sesiones.slice(i, i + TAM_LOTE_IDS).map((s) => s.id);
+    asistencias.push(
+      ...(await todasLasFilas<AsistenciaInicio>((desde, hasta) =>
+        supabase
+          .from("asistencia")
+          .select("sesion_id, alumno_id, presente")
+          .eq("escuela_id", escuelaId)
+          .in("sesion_id", ids)
+          .order("id")
+          .range(desde, hasta)
+      ))
+    );
+  }
+  return { sesiones, asistencias };
+}
+
+// null = no se pudo consultar; ese alumno no cuenta en el porcentaje.
+async function estadosAlDia(alumnoIds: string[]): Promise<Map<string, boolean | null>> {
+  const estados = new Map<string, boolean | null>();
+  if (!alumnoIds.length) return estados;
+  const admin = supabaseAdmin();
+  for (let i = 0; i < alumnoIds.length; i += TAM_LOTE_RPC) {
+    await Promise.all(
+      alumnoIds.slice(i, i + TAM_LOTE_RPC).map(async (id) => {
+        estados.set(id, await alumnoAlDia(admin, id).catch(() => null));
+      })
+    );
+  }
+  return estados;
+}
 
 export const dashboardRouter = router({
   estadisticas: adminProcedure
@@ -56,4 +146,164 @@ export const dashboardRouter = router({
         asistenciaPromedio: porcentajeAsistencia,
       };
     }),
+
+  inicio: adminProcedure.query(async ({ ctx }) => {
+    const escuelaId = ctx.usuario.escuela_id;
+    const hoy = hoyColombia();
+    const mesActual = hoy.slice(0, 7);
+    const meses = Array.from({ length: 6 }, (_, i) => sumarMeses(mesActual, i - 5));
+    const desdeIngresos = meses[0] > MES_INICIO_APP ? meses[0] : MES_INICIO_APP;
+
+    const [alumnos, grupos, { sesiones, asistencias }, abonos, pendientes, cobros] = await Promise.all([
+      todasLasFilas<AlumnoInicio>((desde, hasta) =>
+        supabase
+          .from("alumno")
+          .select("id, nombre, grupo_id, padre_telefono, acceso_manual")
+          .eq("escuela_id", escuelaId)
+          .eq("estado", "activo")
+          .order("id")
+          .range(desde, hasta)
+      ),
+      todasLasFilas<GrupoRow>((desde, hasta) =>
+        supabase.from("grupo").select("*").eq("escuela_id", escuelaId).order("id").range(desde, hasta)
+      ),
+      asistenciaDelMes(escuelaId, mesActual),
+      todasLasFilas<AbonoInicio>((desde, hasta) =>
+        supabase
+          .from("pago_abono")
+          .select("monto, fecha_pago")
+          .eq("escuela_id", escuelaId)
+          .gte("fecha_pago", `${desdeIngresos}-01`)
+          .lt("fecha_pago", `${sumarMeses(mesActual, 1)}-01`)
+          .order("id")
+          .range(desde, hasta)
+      ),
+      todasLasFilas<PendienteInicio>((desde, hasta) =>
+        supabase
+          .from("pago")
+          .select("alumno_id, mes, monto, monto_pagado, fecha_vencimiento")
+          .eq("escuela_id", escuelaId)
+          .neq("estado", "pagado")
+          .gte("mes", MES_INICIO_APP)
+          .lte("mes", mesActual)
+          .order("id")
+          .range(desde, hasta)
+      ),
+      supabase
+        .from("pago_abono")
+        .select("id, monto, fecha_pago, created_at, pago(alumno(nombre))")
+        .eq("escuela_id", escuelaId)
+        .order("fecha_pago", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(8),
+    ]);
+    if (cobros.error) throw new Error(cobros.error.message);
+
+    const alDia = await estadosAlDia(alumnos.map((a) => a.id));
+
+    // Ingresos por mes: null antes de que existiera la app.
+    const mesesConApp = new Set(mesesDesde(MES_INICIO_APP, mesActual));
+    const ingresosPorMes = new Map<string, number>();
+    for (const a of abonos) {
+      const mes = a.fecha_pago.slice(0, 7);
+      ingresosPorMes.set(mes, (ingresosPorMes.get(mes) ?? 0) + Number(a.monto));
+    }
+    const ingresos6m = meses.map((mes) => ({
+      mes,
+      total: mesesConApp.has(mes) ? (ingresosPorMes.get(mes) ?? 0) : null,
+    }));
+
+    // Clases y asistencia de hoy.
+    const sesionesHoy = sesiones.filter((s) => s.fecha === hoy);
+    const idsSesionesHoy = new Set(sesionesHoy.map((s) => s.id));
+    const asistenciasHoy = asistencias.filter((a) => idsSesionesHoy.has(a.sesion_id));
+    const presentesHoy = asistenciasHoy.filter((a) => a.presente);
+    const diaHoy = diaSemana(hoy);
+
+    const clasesHoy = grupos
+      .flatMap((g) => {
+        const idsSesion = new Set(sesionesHoy.filter((s) => s.grupo_id === g.id).map((s) => s.id));
+        if (!idsSesion.size && !diasDeGrupo(g.dias).has(diaHoy)) return [];
+        return [
+          {
+            grupoId: g.id,
+            nombre: g.nombre,
+            horaInicio: g.hora_inicio,
+            horaFin: g.hora_fin,
+            entrenador: g.entrenador,
+            inscritos: alumnos.filter((a) => a.grupo_id === g.id).length,
+            presentes: idsSesion.size ? presentesHoy.filter((a) => idsSesion.has(a.sesion_id)).length : null,
+          },
+        ];
+      })
+      .sort((a, b) => String(a.horaInicio).localeCompare(String(b.horaInicio)));
+
+    // Alumnos en riesgo.
+    const faltas = new Map<string, number>();
+    for (const a of asistencias) {
+      if (!a.presente) faltas.set(a.alumno_id, (faltas.get(a.alumno_id) ?? 0) + 1);
+    }
+    const pendientesPorAlumno = new Map<string, PendienteInicio[]>();
+    for (const p of pendientes) {
+      const lista = pendientesPorAlumno.get(p.alumno_id);
+      if (lista) lista.push(p);
+      else pendientesPorAlumno.set(p.alumno_id, [p]);
+    }
+
+    const riesgo = alumnos
+      .filter((a) => (faltas.get(a.id) ?? 0) >= FALTAS_RIESGO || alDia.get(a.id) === false)
+      .map((a) => {
+        const suyos = pendientesPorAlumno.get(a.id) ?? [];
+        const conSaldo = suyos.filter((p) => Number(p.monto) > Number(p.monto_pagado));
+        const vencimiento = suyos
+          .map((p) => p.fecha_vencimiento)
+          .filter((f) => f < hoy)
+          .sort()[0];
+        return {
+          alumnoId: a.id,
+          nombre: a.nombre,
+          telefono: a.padre_telefono,
+          faltasMes: faltas.get(a.id) ?? 0,
+          alDia: alDia.get(a.id) ?? null,
+          suspendido: a.acceso_manual === "suspendido",
+          saldo: suyos.reduce((s, p) => s + Number(p.monto) - Number(p.monto_pagado), 0),
+          diasMora: vencimiento ? Math.round((Date.parse(hoy) - Date.parse(vencimiento)) / MS_DIA) : null,
+          mesMasAntiguo: conSaldo.map((p) => p.mes).sort()[0] ?? null,
+          mesesEnDeuda: new Set(conSaldo.map((p) => p.mes)).size,
+        };
+      })
+      .sort((a, b) => (b.diasMora ?? -1) - (a.diasMora ?? -1) || b.faltasMes - a.faltasMes);
+
+    const evaluados = [...alDia.values()].filter((v) => v !== null);
+    const nAlDia = evaluados.filter(Boolean).length;
+
+    return {
+      hoy,
+      cifras: {
+        alumnosActivos: alumnos.length,
+        ingresosMes: ingresosPorMes.get(mesActual) ?? 0,
+        alDia: {
+          n: nAlDia,
+          total: evaluados.length,
+          pct: evaluados.length ? Math.round((nAlDia / evaluados.length) * 100) : null,
+        },
+        asistenciaHoy: {
+          presentes: presentesHoy.length,
+          total: asistenciasHoy.length,
+          sesiones: sesionesHoy.length,
+        },
+      },
+      clasesHoy,
+      ingresos6m,
+      enRiesgo: riesgo.slice(0, MAX_EN_RIESGO),
+      totalEnRiesgo: riesgo.length,
+      ultimosCobros: ((cobros.data ?? []) as unknown as CobroInicio[]).map((c) => ({
+        id: c.id,
+        alumnoNombre: c.pago?.alumno?.nombre ?? "—",
+        monto: Number(c.monto),
+        fechaPago: c.fecha_pago,
+        creadoEn: c.created_at,
+      })),
+    };
+  }),
 });

@@ -9,22 +9,12 @@ import Badge from "@/components/ui/Badge";
 import Modal from "@/components/ui/Modal";
 import { Field, Input, Select } from "@/components/ui/Field";
 import PageHeader from "@/components/PageHeader";
+import { enlaceWhatsApp, textoRecordatorio } from "@/lib/whatsapp-enlaces";
 import type { AbonoResumen, PagoConAlumno } from "@/types/supabase";
 
 const METODOS = ["Efectivo", "Transferencia", "Nequi", "Daviplata", "Otro"];
 
 const cop = (n: number) => `$${Math.round(Number(n) || 0).toLocaleString("es-CO")}`;
-
-function textoRecordatorio(nombre: string, saldo: number, mes: string) {
-  const [anio, m] = mes.split("-");
-  const nombreMes = new Date(Number(anio), Number(m) - 1, 1).toLocaleDateString("es-CO", {
-    month: "long",
-    year: "numeric",
-  });
-  return encodeURIComponent(
-    `Hola, te escribimos de Mantis Box Sabanalarga. Te recordamos que la mensualidad de ${nombreMes} para ${nombre} tiene un saldo pendiente de ${cop(saldo)}. ¡Gracias!`
-  );
-}
 
 const hoyISO = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
 
@@ -385,7 +375,7 @@ export default function PagosPage() {
                         )}
                         {telefono && saldo > 0 && (
                           <a
-                            href={`https://wa.me/57${telefono.replace(/[^\d]/g, "")}?text=${textoRecordatorio(alumno?.nombre ?? "", saldo, p.mes)}`}
+                            href={enlaceWhatsApp(telefono, textoRecordatorio(alumno?.nombre ?? "", saldo, p.mes))}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-ok transition-colors hover:bg-ok-claro"
