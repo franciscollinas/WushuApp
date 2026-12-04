@@ -13,7 +13,10 @@ const MAX_EN_RIESGO = 10;
 const FALTAS_RIESGO = 3;
 const MS_DIA = 86_400_000;
 
-type AlumnoInicio = Pick<AlumnoRow, "id" | "nombre" | "grupo_id" | "padre_telefono" | "acceso_manual">;
+type AlumnoInicio = Pick<
+  AlumnoRow,
+  "id" | "nombre" | "grupo_id" | "padre_telefono" | "acceso_manual" | "modalidad_pago" | "fecha_ingreso" | "created_at"
+>;
 type SesionInicio = Pick<SesionRow, "id" | "grupo_id" | "fecha">;
 type AsistenciaInicio = { sesion_id: string; alumno_id: string; presente: boolean };
 type AbonoInicio = { monto: number; fecha_pago: string };
@@ -137,11 +140,11 @@ export const dashboardRouter = router({
     const meses = Array.from({ length: 6 }, (_, i) => sumarMeses(mesActual, i - 5));
     const desdeIngresos = meses[0] > MES_INICIO_APP ? meses[0] : MES_INICIO_APP;
 
-    const [alumnos, grupos, { sesiones, asistencias }, abonos, pendientes, cobros] = await Promise.all([
+    const [alumnos, grupos, { sesiones, asistencias }, abonos, pendientes, pagadosMes, cobros] = await Promise.all([
       todasLasFilas<AlumnoInicio>((desde, hasta) =>
         supabase
           .from("alumno")
-          .select("id, nombre, grupo_id, padre_telefono, acceso_manual")
+          .select("id, nombre, grupo_id, padre_telefono, acceso_manual, modalidad_pago, fecha_ingreso, created_at")
           .eq("escuela_id", escuelaId)
           .eq("estado", "activo")
           .order("id")
@@ -169,6 +172,16 @@ export const dashboardRouter = router({
           .neq("estado", "pagado")
           .gte("mes", MES_INICIO_APP)
           .lte("mes", mesActual)
+          .order("id")
+          .range(desde, hasta)
+      ),
+      todasLasFilas<Pick<PagoRow, "alumno_id">>((desde, hasta) =>
+        supabase
+          .from("pago")
+          .select("alumno_id")
+          .eq("escuela_id", escuelaId)
+          .eq("mes", mesActual)
+          .eq("estado", "pagado")
           .order("id")
           .range(desde, hasta)
       ),
@@ -257,8 +270,19 @@ export const dashboardRouter = router({
       })
       .sort((a, b) => (b.diasMora ?? -1) - (a.diasMora ?? -1) || b.faltasMes - a.faltasMes);
 
-    const evaluados = [...alDia.values()].filter((v) => v !== null);
-    const nAlDia = evaluados.filter(Boolean).length;
+    // La cifra del inicio cuenta de nuevo desde el día 1: solo el cobro del mes actual
+    // (sin periodo de gracia ni acceso manual). Antes de que existiera la app no aplica.
+    const conPago = new Set(pagadosMes.map((p) => p.alumno_id));
+    const aplicaPagos = mesActual >= MES_INICIO_APP;
+    const pagaron = aplicaPagos
+      ? alumnos.filter(
+          (a) =>
+            conPago.has(a.id) ||
+            a.modalidad_pago === "becado" ||
+            String(a.fecha_ingreso ?? a.created_at).slice(0, 7) > mesActual
+        ).length
+      : 0;
+    const totalPagos = aplicaPagos ? alumnos.length : 0;
 
     return {
       hoy,
@@ -266,9 +290,9 @@ export const dashboardRouter = router({
         alumnosActivos: alumnos.length,
         ingresosMes: ingresosPorMes.get(mesActual) ?? 0,
         alDia: {
-          n: nAlDia,
-          total: evaluados.length,
-          pct: evaluados.length ? Math.round((nAlDia / evaluados.length) * 100) : null,
+          n: pagaron,
+          total: totalPagos,
+          pct: totalPagos ? Math.round((pagaron / totalPagos) * 100) : null,
         },
         asistenciaHoy: {
           presentes: presentesHoy.length,

@@ -229,7 +229,7 @@ export default function InicioPage() {
     { label: "Alumnos activos", valor: cifras ? String(cifras.alumnosActivos) : "—" },
     { label: "Ingresos del mes (COP)", valor: cifras ? cop(cifras.ingresosMes) : "—" },
     {
-      label: "Al día",
+      label: data ? `Pagaron ${formatearFecha(data.hoy, { month: "long" })}` : "Pagaron este mes",
       valor: cifras && cifras.alDia.pct !== null ? `${cifras.alDia.pct} %` : "—",
       detalle: cifras?.alDia.total ? `${cifras.alDia.n} de ${cifras.alDia.total}` : undefined,
     },
