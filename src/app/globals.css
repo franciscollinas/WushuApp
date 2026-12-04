@@ -1,16 +1,20 @@
 @import "tailwindcss";
 
-/* Identidad visual: verdes de marca, lienzo cálido, botones redondeados y
+/* Identidad visual: blanco, verde y amarillo, botones redondeados y
    sombras suaves. Los nombres de los tokens se conservan (mantis, tinta, papel…)
    para que toda la app cambie de forma coherente sin tocar su lógica. */
 :root {
-  --verde-marca: #006241; /* hover / énfasis */
+  --verde-marca: #063d27; /* hover / énfasis */
   --verde-accion: #00754a; /* botones y enlaces */
-  --verde-casa: #1e3932; /* superficies profundas y texto principal */
+  --hondo: #063d27; /* superficies profundas */
+  --amarillo: #ffc814; /* acento deportivo */
+  --linea: #d5e3da;
+  --suave: #47604f; /* texto secundario */
+  --font-display: var(--font-condensada), "Arial Narrow", sans-serif;
   --verde-claro: #d4e9e2; /* fondos suaves */
   --dorado: #cba258; /* acento contextual (cintas, logros) */
-  --tinta: var(--verde-casa);
-  --fondo: #f2f0eb; /* lienzo cálido */
+  --tinta: #10261b; /* texto principal */
+  --fondo: #f1f6f2;
   --ceramica: #edebe9;
   --sombra-sm: 0 1px 2px rgba(0, 0, 0, 0.08);
   --sombra-md: 0 2px 8px rgba(0, 0, 0, 0.1);
@@ -34,7 +38,13 @@
   --color-rojo: #d11a1a;
   --color-conteo-claro: #fff3dc;
 
+  --color-amarillo: var(--amarillo);
+  --color-hondo: var(--hondo);
+  --color-linea: var(--linea);
+  --color-suave: var(--suave);
+
   --font-sans: var(--font-ui);
+  --font-display: var(--font-condensada), "Arial Narrow", sans-serif;
 }
 
 body {
@@ -60,8 +70,78 @@ select {
 
 /* Foco siempre visible para navegación con teclado */
 :where(a, button, summary, [role="button"]):focus-visible {
-  outline: 3px solid var(--verde-accion);
-  outline-offset: 3px;
+  outline: 3px solid var(--tinta);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--amarillo);
+}
+
+@layer components {
+  /* Cifras y titulares deportivos: condensada cursiva, solo donde se pida. */
+  .cifra {
+    font-family: var(--font-display);
+    font-style: italic;
+    font-weight: 800;
+    line-height: 1.05;
+  }
+
+  /* Fondo amarillo inclinado detrás del elemento activo. */
+  .sesgo-activo {
+    position: relative;
+    isolation: isolate;
+  }
+  .sesgo-activo::before {
+    content: "";
+    position: absolute;
+    inset: 0 4px;
+    z-index: -1;
+    background: var(--amarillo);
+    transform: skewX(-12deg);
+  }
+
+  /* Barra de avance inclinada: el hijo directo es el relleno. */
+  .barra-sesgo {
+    height: 12px;
+    margin: 0 3px;
+    background: var(--verde-claro);
+    transform: skewX(-12deg);
+  }
+  .barra-sesgo > * {
+    display: block;
+    height: 100%;
+    background: var(--verde-accion);
+  }
+
+  /* Botón inclinado verde; con .borde, blanco con contorno verde. */
+  .btn-sesgo {
+    position: relative;
+    isolation: isolate;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0.4rem 1.25rem;
+    font-weight: 600;
+    color: #fff;
+  }
+  .btn-sesgo::before {
+    content: "";
+    position: absolute;
+    inset: 0 4px;
+    z-index: -1;
+    background: var(--verde-accion);
+    transform: skewX(-12deg);
+  }
+  .btn-sesgo:hover::before {
+    filter: brightness(0.94);
+  }
+  .btn-sesgo.borde {
+    color: var(--tinta);
+  }
+  .btn-sesgo.borde::before {
+    background: #fff;
+    border: 2px solid var(--verde-accion);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

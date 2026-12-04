@@ -23,45 +23,74 @@ import toast from "react-hot-toast";
 import { trpc } from "@/lib/trpc";
 import { browserSupabase } from "@/lib/supabase-browser";
 
-const NAV_ADMIN = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/alumnos", label: "Alumnos", icon: Users },
-  { href: "/grupos", label: "Grupos", icon: Building2 },
-  { href: "/asistencia", label: "Asistencia", icon: ClipboardCheck },
-  { href: "/pagos", label: "Pagos", icon: Wallet },
-  { href: "/deudas", label: "Deudas", icon: CircleDollarSign },
-  { href: "/evaluaciones", label: "Evaluaciones", icon: Award },
-  { href: "/puntos", label: "Puntos XP", icon: Trophy },
-  { href: "/biblioteca", label: "Biblioteca", icon: BookOpen },
-  { href: "/eventos", label: "Eventos", icon: CalendarDays },
-  { href: "/asistente", label: "Mantis", icon: Sparkles },
-  { href: "/whatsapp", label: "WhatsApp", icon: MessageCircle },
-  { href: "/usuarios", label: "Usuarios", icon: UserCog },
+const GRUPOS_ADMIN = [
+  {
+    titulo: "Club",
+    items: [
+      { href: "/", label: "Inicio", icon: LayoutDashboard },
+      { href: "/alumnos", label: "Alumnos", icon: Users },
+      { href: "/grupos", label: "Grupos", icon: Building2 },
+      { href: "/asistencia", label: "Asistencia", icon: ClipboardCheck },
+    ],
+  },
+  {
+    titulo: "Dinero",
+    items: [
+      { href: "/pagos", label: "Pagos", icon: Wallet },
+      { href: "/deudas", label: "Deudas", icon: CircleDollarSign },
+    ],
+  },
+  {
+    titulo: "Progreso",
+    items: [
+      { href: "/evaluaciones", label: "Evaluaciones", icon: Award },
+      { href: "/puntos", label: "Puntos XP", icon: Trophy },
+      { href: "/biblioteca", label: "Biblioteca", icon: BookOpen },
+    ],
+  },
+  {
+    titulo: "Comunicación",
+    items: [
+      { href: "/eventos", label: "Eventos", icon: CalendarDays },
+      { href: "/whatsapp", label: "WhatsApp", icon: MessageCircle },
+      { href: "/asistente", label: "Asistente", icon: Sparkles },
+    ],
+  },
+  {
+    titulo: "Acceso",
+    items: [
+      { href: "/usuarios", label: "Usuarios", icon: UserCog },
+    ],
+  },
 ];
 
-const NAV_ENTRENADOR = [
-  { href: "/alumnos", label: "Alumnos", icon: Users },
-  { href: "/grupos", label: "Grupos", icon: Building2 },
-  { href: "/asistencia", label: "Asistencia", icon: ClipboardCheck },
+const GRUPOS_ENTRENADOR = [
+  { titulo: "Club", items: GRUPOS_ADMIN[0].items.filter((item) => item.href !== "/") },
 ];
 
-const NAV_PADRE = [
-  { href: "/portal", label: "Mi Portal", icon: Users },
+const GRUPOS_PADRE = [
+  { titulo: "Portal", items: [{ href: "/portal", label: "Mi Portal", icon: Users }] },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({
+  abierto,
+  onCerrar,
+}: {
+  abierto: boolean;
+  onCerrar: () => void;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const { data: mi } = trpc.usuario.miUsuario.useQuery();
 
   const rol = mi?.usuario.rol;
-  const navItems = !mi
+  const grupos = !mi
     ? []
     : rol === "padre"
-      ? NAV_PADRE
+      ? GRUPOS_PADRE
       : rol === "entrenador"
-        ? NAV_ENTRENADOR
-        : NAV_ADMIN;
+        ? GRUPOS_ENTRENADOR
+        : GRUPOS_ADMIN;
 
   const [cerrando, setCerrando] = useState(false);
 
@@ -78,8 +107,16 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 flex w-16 flex-col border-r border-tinta/10 bg-tinta text-papel lg:w-56">
-      <div className="flex items-center gap-3 px-4 py-5 lg:px-5">
+    <aside
+      id="menu-lateral"
+      tabIndex={-1}
+      className={`fixed inset-y-0 left-0 z-40 flex w-[260px] max-w-[85vw] flex-col bg-hondo text-white duration-200 lg:visible lg:w-[230px] lg:translate-x-0 ${
+        abierto
+          ? "visible translate-x-0 transition-[translate]"
+          : "invisible -translate-x-full transition-[translate,visibility]"
+      }`}
+    >
+      <div className="flex items-center gap-3 px-5 py-5">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/logo-mantis-box.webp"
@@ -88,53 +125,53 @@ export default function Sidebar() {
           height={40}
           className="h-10 w-10 shrink-0 rounded-full"
         />
-        <div className="hidden lg:block">
-          <p className="text-sm font-bold leading-tight">Mantis Box</p>
-          <p className="text-xs text-papel/60">Sabanalarga</p>
+        <div>
+          <p className="text-sm font-semibold leading-tight">Mantis Box</p>
+          <p className="text-xs text-white/70">Sabanalarga</p>
         </div>
       </div>
 
-      <nav className="mt-2 flex flex-1 flex-col gap-1 px-2 lg:px-3">
-        {navItems.map((item) => {
-          const activo =
-            item.href === "/"
-              ? pathname === "/"
-              : pathname === item.href || pathname.startsWith(`${item.href}/`);
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={activo ? "page" : undefined}
-              className={`flex min-h-11 items-center gap-3 rounded-full px-3 py-2.5 text-sm transition-colors ${
-                activo
-                  ? "bg-white/15 font-semibold text-white"
-                  : "text-papel/80 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <item.icon className="h-5 w-5 shrink-0" />
-              <span className="hidden lg:inline">{item.label}</span>
-            </Link>
-          );
-        })}
+      <nav aria-label="Menú principal" className="flex-1 overflow-y-auto pb-3">
+        {grupos.map((grupo) => (
+          <div key={grupo.titulo}>
+            <p className="cifra px-5 pb-1 pt-3 text-lg text-mantis-light">{grupo.titulo}</p>
+            {grupo.items.map((item) => {
+              const activo =
+                item.href === "/"
+                  ? pathname === "/"
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onCerrar}
+                  aria-current={activo ? "page" : undefined}
+                  className={`mx-2 flex min-h-11 items-center gap-3 px-4 py-2 text-sm lg:min-h-9 ${
+                    activo ? "sesgo-activo font-semibold text-tinta" : "text-white/85 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <item.icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </div>
+        ))}
       </nav>
 
-      <div className="border-t border-papel/10 px-3 py-4 lg:px-5">
-        <div className="mb-3 hidden lg:block">
-          <p className="truncate text-xs font-medium text-papel/80">
-            {mi?.usuario.email}
-          </p>
-          <p className="text-xs capitalize text-papel/50">
-            {mi?.usuario.rol ?? "…"}
-          </p>
+      <div className="border-t border-white/10 px-5 py-4">
+        <div className="mb-3">
+          <p className="truncate text-xs font-medium text-white/80">{mi?.usuario.email}</p>
+          <p className="text-xs capitalize text-white/60">{mi?.usuario.rol ?? "…"}</p>
         </div>
         <button
           onClick={cerrarSesion}
           disabled={cerrando}
           title="Cerrar sesión"
-          className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-papel/70 transition-colors hover:bg-papel/10 hover:text-papel disabled:opacity-60"
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-white/75 transition-colors hover:bg-white/10 hover:text-white disabled:opacity-60"
         >
-          <LogOut className="h-5 w-5 shrink-0" />
-          <span className="hidden lg:inline">{cerrando ? "Saliendo…" : "Salir"}</span>
+          <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+          {cerrando ? "Saliendo…" : "Salir"}
         </button>
       </div>
     </aside>
