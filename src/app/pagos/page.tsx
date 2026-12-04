@@ -9,6 +9,7 @@ import Badge from "@/components/ui/Badge";
 import Modal from "@/components/ui/Modal";
 import { Field, Input, Select } from "@/components/ui/Field";
 import PageHeader from "@/components/PageHeader";
+import { MES_INICIO_APP, mesesDesde, nombreMes } from "@/lib/pagos";
 import { enlaceWhatsApp, textoRecordatorio } from "@/lib/whatsapp-enlaces";
 import type { AbonoResumen, PagoConAlumno } from "@/types/supabase";
 
@@ -124,8 +125,9 @@ export default function PagosPage() {
 
   // Registrar un pago nuevo (alumno + mes)
   const registrarPago = trpc.pago.registrarPago.useMutation({
-    onSuccess: () => {
-      toast.success("Pago registrado");
+    onSuccess: (_r, enviado) => {
+      toast.success(`Pago de ${nombreMes(enviado.mes)} registrado`);
+      setMesFiltro(enviado.mes);
       setModalNuevo(false);
       refrescar();
     },
@@ -170,6 +172,7 @@ export default function PagosPage() {
   const [nuevo, setNuevo] = useState({
     alumno_id: "",
     mes: mesActual,
+    fecha_pago: hoyISO(),
     monto: "",
     metodo_pago: "Efectivo",
     observaciones: "",
@@ -212,6 +215,23 @@ export default function PagosPage() {
     (a) => a.estado === "activo" && a.modalidad_pago !== "becado"
   );
 
+  // Meses con saldo del alumno elegido en el modal. Un mes sin cobro creado cuenta
+  // solo si el alumno ya había ingresado (mismo criterio que "Generar cobros").
+  const alumnoNuevo = alumnosPagan.find((a) => a.id === nuevo.alumno_id);
+  const mesesPendientes =
+    alumnoNuevo && pagos
+      ? mesesDesde(MES_INICIO_APP, mesActual).flatMap((mes) => {
+          const cobro = pagos.find((p) => p.alumno_id === alumnoNuevo.id && p.mes === mes);
+          if (cobro) {
+            const saldo = Number(cobro.monto) - Number(cobro.monto_pagado || 0);
+            return saldo > 0 ? [{ mes, saldo }] : [];
+          }
+          const ingreso = String(alumnoNuevo.fecha_ingreso ?? alumnoNuevo.created_at).slice(0, 7);
+          return ingreso <= mes ? [{ mes, saldo: Number(config?.mensualidad_monto ?? 0) }] : [];
+        })
+      : [];
+  const fechaValida = !!nuevo.fecha_pago && nuevo.fecha_pago <= hoyISO();
+
   return (
     <>
       <PageHeader
@@ -220,7 +240,14 @@ export default function PagosPage() {
         accion={
           <Button
             onClick={() => {
-              setNuevo({ alumno_id: "", mes: mesActual, monto: "", metodo_pago: "Efectivo", observaciones: "" });
+              setNuevo({
+                alumno_id: "",
+                mes: mesFiltro || mesActual,
+                fecha_pago: hoyISO(),
+                monto: "",
+                metodo_pago: "Efectivo",
+                observaciones: "",
+              });
               setModalNuevo(true);
             }}
           >
@@ -420,12 +447,48 @@ export default function PagosPage() {
               ))}
             </Select>
           </Field>
-          <Field label="Mes que paga">
-            <input
-              type="month"
-              value={nuevo.mes}
-              onChange={(e) => setNuevo({ ...nuevo, mes: e.target.value })}
-              className="min-h-11 w-full rounded-xl border border-tinta/20 bg-papel-claro px-4 py-2.5 text-sm text-tinta outline-none focus:border-mantis focus:ring-2 focus:ring-mantis/25"
+          <div className="rounded-xl border-2 border-mantis bg-papel p-4 sm:col-span-2">
+            <label className="flex flex-col gap-2">
+              <span className="text-base font-semibold text-tinta">Mes que paga</span>
+              <input
+                type="month"
+                value={nuevo.mes}
+                onChange={(e) => setNuevo({ ...nuevo, mes: e.target.value })}
+                className="min-h-14 w-full rounded-xl border border-tinta/20 bg-papel-claro px-4 py-3 text-lg font-semibold text-tinta outline-none focus:border-mantis focus:ring-2 focus:ring-mantis/25"
+              />
+            </label>
+            {alumnoNuevo && pagos && (
+              <div className="mt-3">
+                <p className="mb-2 text-xs font-semibold text-tinta/70">
+                  {mesesPendientes.length > 0 ? "Meses con saldo (toca uno)" : "No tiene meses con saldo."}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {mesesPendientes.map(({ mes, saldo }) => (
+                    <button
+                      key={mes}
+                      type="button"
+                      aria-pressed={nuevo.mes === mes}
+                      onClick={() => setNuevo({ ...nuevo, mes })}
+                      className={`min-h-11 rounded-xl border px-3 py-2 text-left text-sm font-semibold transition-colors ${
+                        nuevo.mes === mes
+                          ? "border-mantis bg-mantis-light text-tinta"
+                          : "border-tinta/20 bg-papel-claro text-tinta/70 hover:border-mantis"
+                      }`}
+                    >
+                      <span className="block">{nombreMes(mes)}</span>
+                      {saldo > 0 && <span className="block text-xs font-normal">Falta {cop(saldo)}</span>}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <Field label="Fecha en que recibiste el dinero">
+            <Input
+              type="date"
+              max={hoyISO()}
+              value={nuevo.fecha_pago}
+              onChange={(e) => setNuevo({ ...nuevo, fecha_pago: e.target.value })}
             />
           </Field>
           <Field label="Valor recibido ($)">
@@ -464,11 +527,14 @@ export default function PagosPage() {
             Cancelar
           </Button>
           <Button
-            disabled={!nuevo.alumno_id || !Number(nuevo.monto) || registrarPago.isPending}
+            disabled={
+              !nuevo.alumno_id || !nuevo.mes || !fechaValida || !Number(nuevo.monto) || registrarPago.isPending
+            }
             onClick={() =>
               registrarPago.mutate({
                 alumno_id: nuevo.alumno_id,
                 mes: nuevo.mes,
+                fecha_pago: nuevo.fecha_pago,
                 monto: Number(nuevo.monto),
                 metodo_pago: nuevo.metodo_pago,
                 observaciones: nuevo.observaciones.trim() || undefined,

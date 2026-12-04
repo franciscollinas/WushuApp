@@ -48,7 +48,7 @@ export const pagoRouter = router({
         alumno_id: z.string().min(1),
         mes: z.string().regex(/^\d{4}-\d{2}$/),
         monto: z.number().positive("El valor debe ser mayor a 0"),
-        fecha_pago: z.string().optional(),
+        fecha_pago: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         metodo_pago: z.string().trim().max(40).optional(),
         observaciones: z.string().trim().max(300).optional(),
       })
